@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.BassBoost
 import android.media.audiofx.DynamicsProcessing
+import android.media.audiofx.EnvironmentalReverb
 import android.media.audiofx.Virtualizer
 import android.os.Build
 import android.os.IBinder
@@ -24,11 +25,13 @@ class AudioDspService : Service() {
         val sessionId: Int,
         val bassBoost: BassBoost?,
         val virtualizer: Virtualizer?,
+        val reverb: EnvironmentalReverb?,
         val dynamics: DynamicsProcessing?
     ) {
         fun release() {
             try { bassBoost?.enabled = false; bassBoost?.release() } catch (_: Exception) {}
             try { virtualizer?.enabled = false; virtualizer?.release() } catch (_: Exception) {}
+            try { reverb?.enabled = false; reverb?.release() } catch (_: Exception) {}
             try { dynamics?.enabled = false; dynamics?.release() } catch (_: Exception) {}
         }
     }
@@ -51,9 +54,9 @@ class AudioDspService : Service() {
         private val _activeEngineMode = MutableStateFlow("En reposo")
         val activeEngineMode = _activeEngineMode.asStateFlow()
 
-        var bassLevel = 0.50f
-        var clarityLevel = 0.50f
-        var spatialLevel = 0.60f
+        var bassLevel = 0.65f
+        var clarityLevel = 0.58f
+        var spatialLevel = 0.55f
 
         private val activeSessions = ConcurrentHashMap<Int, String>()
         private var instance: AudioDspService? = null
@@ -85,7 +88,6 @@ class AudioDspService : Service() {
     }
 
     private val pipelines = ConcurrentHashMap<Int, SessionPipeline>()
-    // Frecuencias de corte superior (cutoffFrequency) correctas para DynamicsProcessing PostEQ
     private val cutoffFrequencies = floatArrayOf(
         45f, 90f, 180f, 350f, 700f, 1400f, 2800f, 5600f, 11000f, 20000f
     )
@@ -135,7 +137,7 @@ class AudioDspService : Service() {
 
         val notification = Notification.Builder(this, "mikesonic_channel")
             .setContentTitle("MikeSonic DSP • $deviceName")
-            .setContentText("Motor Híbrido: ${curve.profileTitle}")
+            .setContentText("Motor Envolvente: ${curve.profileTitle}")
             .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
             .setOngoing(true)
             .build()
@@ -146,7 +148,6 @@ class AudioDspService : Service() {
             _codecStatus.value = status
         }
 
-        // Enganchar a sesiones de reproductores activas (Spotify, YouTube, etc.) o al bus maestro (0) como respaldo
         if (activeSessions.isNotEmpty()) {
             activeSessions.keys.forEach { attachPipelineToSession(it) }
         } else {
@@ -158,7 +159,6 @@ class AudioDspService : Service() {
 
     fun attachPipelineToSession(sessionId: Int) {
         if (!_isRunning.value) return
-        // Si llega una sesión dedicada (>0), liberar el respaldo global (0) para no duplicar procesamiento
         if (sessionId > 0 && pipelines.containsKey(0)) {
             detachPipelineFromSession(0)
         }
@@ -168,30 +168,47 @@ class AudioDspService : Service() {
         }
 
         try {
-            // 1. Motor Hardware BassBoost (Sub-grave analógico sin saturar medios)
             val bb = try {
                 BassBoost(0, sessionId).apply { enabled = true }
             } catch (_: Exception) { null }
 
-            // 2. Motor Hardware Virtualizer (Escena estéreo abierta, elimina sonido cónico)
             val virt = try {
                 Virtualizer(0, sessionId).apply { enabled = true }
             } catch (_: Exception) { null }
 
-            // 3. Motor Paramétrico DynamicsProcessing (Post-EQ 10 bandas + Limiter suave)
+            // Reflexiones tempranas de estudio (solo para sesiones dedicadas > 0)
+            val rev = if (sessionId > 0) {
+                try {
+                    EnvironmentalReverb(0, sessionId).apply {
+                        roomLevel = -2200
+                        roomHFLevel = -800
+                        decayTime = 320
+                        decayHFRatio = 600
+                        reflectionsLevel = -1400
+                        reflectionsDelay = 18
+                        reverbLevel = -1900
+                        reverbDelay = 25
+                        diffusion = 850
+                        density = 850
+                        enabled = true
+                    }
+                } catch (_: Exception) { null }
+            } else null
+
+            // Post-EQ 10 bandas + MBC 3 bandas (calibrado) + Limiter con ganancia de salida limpia
             val dp = try {
                 val config = DynamicsProcessing.Config.Builder(
                     DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                     2,
                     false, 0,
-                    false, 0,
+                    true, 3,
                     true, 10,
                     true
                 ).build()
                 DynamicsProcessing(0, sessionId, config).apply { enabled = true }
             } catch (_: Exception) { null }
 
-            val pipeline = SessionPipeline(sessionId, bb, virt, dp)
+            val pipeline = SessionPipeline(sessionId, bb, virt, rev, dp)
             pipelines[sessionId] = pipeline
             applyToPipeline(pipeline)
 
@@ -220,62 +237,90 @@ class AudioDspService : Service() {
     private fun applyToPipeline(pipeline: SessionPipeline) {
         val curve = _activeCurve.value ?: return
 
-        // 1. BassBoost nativo calibrado entre 0 y 550 mB (nunca 1000 mB para evitar distorsión)
+        // 1. Sub-Bass analógico (0..620 mB)
         pipeline.bassBoost?.let { bb ->
             try {
                 if (bb.strengthSupported) {
-                    val strength = (bassLevel * 550f).toInt().coerceIn(0, 650).toShort()
+                    val strength = (bassLevel * 620f).toInt().coerceIn(0, 680).toShort()
                     bb.setStrength(strength)
                 }
             } catch (_: Exception) {}
         }
 
-        // 2. Virtualizer estéreo para abrir el escenario y quitar el sonido encajonado
+        // 2. Amplitud Estéreo 3D (0..650 mB)
         pipeline.virtualizer?.let { virt ->
             try {
                 if (virt.strengthSupported) {
-                    val strength = (spatialLevel * 600f).toInt().coerceIn(0, 750).toShort()
+                    val strength = (spatialLevel * 650f).toInt().coerceIn(0, 720).toShort()
                     virt.setStrength(strength)
                 }
             } catch (_: Exception) {}
         }
 
-        // 3. Ecualización de precisión suave + Headroom negativo + Limitador transparente
+        // 3. Ambiente de sala sutil escalado con Amplitud Estéreo
+        pipeline.reverb?.let { rev ->
+            try {
+                val wetLevel = (-2800 + (spatialLevel * 1200f)).toInt().coerceIn(-3000, -1400).toShort()
+                rev.reverbLevel = wetLevel
+                rev.enabled = spatialLevel > 0.15f
+            } catch (_: Exception) {}
+        }
+
+        // 4. EQ + Compresor Multibanda (densidad envolvente) + Limitador con volumen pleno
         pipeline.dynamics?.let { dp ->
             try {
-                val bassScale = 0.6f + (bassLevel * 0.8f)       // 0.6x a 1.4x
-                val clarityScale = 0.6f + (clarityLevel * 0.8f) // 0.6x a 1.4x
+                val bassScale = 0.65f + (bassLevel * 0.75f)
+                val clarityScale = 0.65f + (clarityLevel * 0.75f)
 
                 val finalGains = FloatArray(cutoffFrequencies.size)
-                var maxGain = 0f
-
                 for (i in cutoffFrequencies.indices) {
                     val base = curve.bandGainsDb[i]
-                    val g = when {
+                    finalGains[i] = when {
                         i <= 2 -> base * bassScale
                         i >= 6 -> base * clarityScale
                         else -> base
-                    }.coerceIn(-3.5f, 4.0f)
-
-                    finalGains[i] = g
-                    if (g > maxGain) maxGain = g
+                    }.coerceIn(-3.0f, 4.2f)
                 }
 
-                // Compensación de ganancia de entrada (evita que el DAC Bluetooth sature)
-                val headroomDb = -(maxGain + (bassLevel * 2.2f)).coerceIn(1.5f, 6.0f)
+                // Solo -1.2 dB de headroom para no matar el volumen general
+                val headroomDb = -1.2f
+
+                // Bandas del Compresor Multibanda (Graves <220Hz, Medios <3200Hz, Agudos <20kHz)
+                val mbcCutoffs = floatArrayOf(220f, 3200f, 20000f)
+                val mbcPreGains = floatArrayOf(1.2f, 1.5f, 1.3f)
+                val mbcThresholds = floatArrayOf(-14f, -16f, -15f)
+                val mbcRatios = floatArrayOf(2.2f, 1.8f, 2.0f)
 
                 for (ch in 0..1) {
                     val channel = dp.getChannelByChannelIndex(ch)
                     channel.inputGain = headroomDb
                     dp.setChannelTo(ch, channel)
 
+                    for (b in 0..2) {
+                        val mbcBand = DynamicsProcessing.MbcBand(
+                            true,
+                            mbcCutoffs[b],
+                            12.0f,
+                            90.0f,
+                            mbcRatios[b],
+                            mbcThresholds[b],
+                            4.0f,
+                            -55.0f,
+                            1.0f,
+                            mbcPreGains[b],
+                            0.8f
+                        )
+                        dp.setMbcBandByChannelIndex(ch, b, mbcBand)
+                    }
+
                     for (i in cutoffFrequencies.indices) {
                         val band = DynamicsProcessing.EqBand(true, cutoffFrequencies[i], finalGains[i])
                         dp.setPostEqBandByChannelIndex(ch, i, band)
                     }
 
+                    // postGain = +1.4 dB recupera todo el volumen general sin clipping (-0.3 dB ceiling)
                     val limiter = DynamicsProcessing.Limiter(
-                        true, true, 0, 5.0f, 100.0f, 2.5f, -0.5f, 0.0f
+                        true, true, 0, 4.0f, 85.0f, 2.5f, -0.3f, 1.4f
                     )
                     dp.setLimiterByChannelIndex(ch, limiter)
                 }
