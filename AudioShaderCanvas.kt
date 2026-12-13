@@ -30,12 +30,12 @@ private const val SONIC_WAVE_SHADER = """
         float2 p = uv * 2.0 - 1.0;
         p.x *= resolution.x / resolution.y;
 
-        float speed = mix(0.4, 2.6, activeState);
-        float amp = mix(0.04, 0.32 * bassEnergy, activeState);
+        float speed = mix(0.4, 2.4, activeState);
+        float amp = mix(0.04, 0.16 + (0.24 * bassEnergy), activeState);
 
         float wave1 = sin(p.x * 3.5 + time * speed) * amp * cos(p.x * 1.5 - time * 0.8);
         float d1 = abs(p.y - wave1);
-        float glow1 = (0.018 * clarityEnergy) / (d1 + 0.015);
+        float glow1 = (0.014 + 0.012 * clarityEnergy) / (d1 + 0.015);
 
         float wave2 = cos(p.x * 6.0 - time * (speed * 1.4)) * (amp * 0.7);
         float d2 = abs(p.y - wave2);
@@ -77,7 +77,7 @@ fun AudioShaderCanvas(
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(170.dp)
+            .height(165.dp)
     ) {
         shader.setFloatUniform("resolution", size.width, size.height)
         shader.setFloatUniform("time", time)

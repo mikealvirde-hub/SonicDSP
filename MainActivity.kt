@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -111,10 +112,20 @@ fun MikeSonicScreen(onRequestShizuku: () -> Unit) {
     val deviceName by AudioDspService.activeDeviceName.collectAsState()
     val curve by AudioDspService.activeCurve.collectAsState()
     val codecStatus by AudioDspService.codecStatus.collectAsState()
+    val engineMode by AudioDspService.activeEngineMode.collectAsState()
 
-    var bassBoost by remember { mutableFloatStateOf(1.0f) }
-    var clarityBoost by remember { mutableFloatStateOf(1.0f) }
+    var bassBoost by remember { mutableFloatStateOf(AudioDspService.bassLevel) }
+    var clarityBoost by remember { mutableFloatStateOf(AudioDspService.clarityLevel) }
+    var spatialBoost by remember { mutableFloatStateOf(AudioDspService.spatialLevel) }
     var shizukuGranted by remember { mutableStateOf(ShizukuCodecManager.isShizukuReady()) }
+
+    LaunchedEffect(curve) {
+        curve?.let {
+            bassBoost = it.defaultBassBoost
+            clarityBoost = it.defaultClarity
+            spatialBoost = it.defaultSpatialWidth
+        }
+    }
 
     DisposableEffect(Unit) {
         val listener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
@@ -142,8 +153,8 @@ fun MikeSonicScreen(onRequestShizuku: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -154,13 +165,13 @@ fun MikeSonicScreen(onRequestShizuku: () -> Unit) {
                     Text(
                         text = "MikeSonic DSP 🐻",
                         color = Color.White,
-                        fontSize = 24.sp,
+                        fontSize = 23.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Motor Acústico Adaptativo Zero-Idle",
+                        text = "Motor Acústico Multi-Etapa Zero-Idle",
                         color = Color(0xFF8A94A6),
-                        fontSize = 13.sp
+                        fontSize = 12.sp
                     )
                 }
 
@@ -191,7 +202,7 @@ fun MikeSonicScreen(onRequestShizuku: () -> Unit) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(22.dp))
                     .background(cardDark)
             ) {
                 AudioShaderCanvas(
@@ -205,7 +216,7 @@ fun MikeSonicScreen(onRequestShizuku: () -> Unit) {
                         .padding(16.dp)
                 ) {
                     Text(
-                        text = if (isRunning) "CONECTADO • PROCESANDO EN VIVO" else "EN REPOSO • CONECTA AUDÍFONOS O BOCINA",
+                        text = if (isRunning) "CONECTADO • $engineMode" else "EN REPOSO • CONECTA AUDÍFONOS O BOCINA",
                         color = if (isRunning) accentCyan else Color(0xFF8A94A6),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
@@ -225,8 +236,8 @@ fun MikeSonicScreen(onRequestShizuku: () -> Unit) {
                 colors = CardDefaults.cardColors(containerColor = cardDark)
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(15.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Headphones, contentDescription = null, tint = accentPurple)
@@ -238,7 +249,7 @@ fun MikeSonicScreen(onRequestShizuku: () -> Unit) {
                         )
                     }
                     Text(
-                        text = "Curva AutoEQ: ${curve?.profileTitle ?: "Inactiva (0% CPU)"}",
+                        text = "Perfil Auto-Calibrado: ${curve?.profileTitle ?: "Inactivo (0% CPU)"}",
                         color = Color(0xFFB0BAC9),
                         fontSize = 13.sp
                     )
@@ -260,35 +271,46 @@ fun MikeSonicScreen(onRequestShizuku: () -> Unit) {
                 colors = CardDefaults.cardColors(containerColor = cardDark)
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(15.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = accentCyan)
                         Spacer(Modifier.width(8.dp))
-                        Text("Calibración Dinámica en Tiempo Real", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Motores Activos en Tiempo Real", color = Color.White, fontWeight = FontWeight.Bold)
                     }
 
-                    Text("Sub-Bass & Pegada (${(bassBoost * 100).toInt()}%)", color = Color(0xFFCBD5E1), fontSize = 13.sp)
+                    Text("Sub-Bass Analógico (${(bassBoost * 100).toInt()}%)", color = Color(0xFFCBD5E1), fontSize = 12.sp)
                     Slider(
                         value = bassBoost,
                         onValueChange = {
                             bassBoost = it
-                            AudioDspService.updateRealtimeTuning(bassBoost, clarityBoost)
+                            AudioDspService.updateRealtimeTuning(bassBoost, clarityBoost, spatialBoost)
                         },
-                        valueRange = 0.5f..1.6f,
+                        valueRange = 0.0f..1.0f,
                         colors = SliderDefaults.colors(thumbColor = accentCyan, activeTrackColor = accentCyan)
                     )
 
-                    Text("Nitidez Vocal & Detalle (${(clarityBoost * 100).toInt()}%)", color = Color(0xFFCBD5E1), fontSize = 13.sp)
+                    Text("Nitidez & Aire Vocal (${(clarityBoost * 100).toInt()}%)", color = Color(0xFFCBD5E1), fontSize = 12.sp)
                     Slider(
                         value = clarityBoost,
                         onValueChange = {
                             clarityBoost = it
-                            AudioDspService.updateRealtimeTuning(bassBoost, clarityBoost)
+                            AudioDspService.updateRealtimeTuning(bassBoost, clarityBoost, spatialBoost)
                         },
-                        valueRange = 0.5f..1.6f,
+                        valueRange = 0.0f..1.0f,
                         colors = SliderDefaults.colors(thumbColor = accentPurple, activeTrackColor = accentPurple)
+                    )
+
+                    Text("Amplitud Estéreo 3D (${(spatialBoost * 100).toInt()}%)", color = Color(0xFFCBD5E1), fontSize = 12.sp)
+                    Slider(
+                        value = spatialBoost,
+                        onValueChange = {
+                            spatialBoost = it
+                            AudioDspService.updateRealtimeTuning(bassBoost, clarityBoost, spatialBoost)
+                        },
+                        valueRange = 0.0f..1.0f,
+                        colors = SliderDefaults.colors(thumbColor = accentCyan, activeTrackColor = accentPurple)
                     )
                 }
             }
