@@ -128,7 +128,9 @@ class AudioDspService : Service() {
             val preAmpCompensation = -max(0f, maxPositiveGain * 0.65f)
 
             for (ch in 0..1) {
-                dp.setInputGainByChannelIndex(ch, preAmpCompensation)
+                val channel = dp.getChannelByChannelIndex(ch)
+                channel.inputGain = preAmpCompensation
+                dp.setChannelTo(ch, channel)
 
                 for (i in frequencies.indices) {
                     val band = DynamicsProcessing.EqBand(true, frequencies[i], finalGains[i])
