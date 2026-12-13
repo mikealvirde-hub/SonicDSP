@@ -38,5 +38,5 @@ jobs:
       - name: Upload MikeSonic DSP APK
         uses: actions/upload-artifact@v4
         with:
-          name: MikeSonic-DSP-v1.0
+          name: MikeSonic-DSP-v2.0
           path: app/build/outputs/apk/debug/app-debug.apk
