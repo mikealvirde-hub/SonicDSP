@@ -86,7 +86,6 @@ class AudioDspService : Service() {
     private fun initHardwareDsp() {
         try {
             dynamicsProcessing?.release()
-            // Etapa única Post-EQ de 10 bandas + Limitador limpio (sin Pre-EQ duplicado ni MBC sin calibrar)
             val config = DynamicsProcessing.Config.Builder(
                 DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                 2,
@@ -126,11 +125,10 @@ class AudioDspService : Service() {
                 }
             }
 
-            // Headroom negativo automático para evitar saturación y bombeo en el limitador
             val preAmpCompensation = -max(0f, maxPositiveGain * 0.65f)
 
             for (ch in 0..1) {
-                dp.setInputGainbyChannelIndex(ch, preAmpCompensation)
+                dp.setInputGainByChannelIndex(ch, preAmpCompensation)
 
                 for (i in frequencies.indices) {
                     val band = DynamicsProcessing.EqBand(true, frequencies[i], finalGains[i])
