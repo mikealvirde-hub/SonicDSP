@@ -30,7 +30,6 @@ data class AcousticCurve(
 
 object AcousticProfileAnalyzer {
     // 10 bandas: 31Hz, 62Hz, 125Hz, 250Hz, 500Hz, 1kHz, 2kHz, 4kHz, 8kHz, 16kHz
-    // Ganancias calibradas para etapa única (sin duplicar Pre+Post EQ)
     fun analyzeDevice(deviceName: String, connectionType: String): AcousticCurve {
         val name = deviceName.lowercase()
 
@@ -40,9 +39,9 @@ object AcousticProfileAnalyzer {
             name.contains("boom") || name.contains("bose") || name.contains("speaker") ||
             name.contains("bocina") || name.contains("marshall") -> {
                 AcousticCurve(
-                    profileTitle = "Outdoor Acoustic & Sub-Harmonic",
+                    profileTitle = "Warm Sub-Bass & Open Stage",
                     category = "Bocina Externa Detectada",
-                    bandGainsDb = floatArrayOf(4.2f, 3.2f, 1.0f, -1.5f, 0.0f, 1.0f, 2.0f, 2.8f, 3.2f, 3.5f),
+                    bandGainsDb = floatArrayOf(5.0f, 4.5f, 2.5f, -0.8f, 0.5f, 0.8f, 1.4f, 2.0f, 2.6f, 3.0f),
                     bassBoostIntensity = 0.85f,
                     clarityPresence = 0.75f
                 )
@@ -51,11 +50,11 @@ object AcousticProfileAnalyzer {
             name.contains("sony") || name.contains("wh-") || name.contains("wf-") ||
             name.contains("sennheiser") || name.contains("beyer") || name.contains("audio-technica") -> {
                 AcousticCurve(
-                    profileTitle = "Hi-Res Reference & Wide Stage",
+                    profileTitle = "Velvet Sub-Bass & Reference",
                     category = "Audífonos Audiófilos",
-                    bandGainsDb = floatArrayOf(2.5f, 1.8f, 0.4f, -0.6f, 0.4f, 0.8f, 1.5f, 2.2f, 2.8f, 3.0f),
-                    bassBoostIntensity = 0.55f,
-                    clarityPresence = 0.90f
+                    bandGainsDb = floatArrayOf(3.8f, 3.2f, 1.5f, -0.4f, 0.4f, 0.6f, 1.0f, 1.6f, 2.2f, 2.6f),
+                    bassBoostIntensity = 0.65f,
+                    clarityPresence = 0.88f
                 )
             }
             // Audífonos In-Ear / TWS / Redmi Buds / AirPods / Galaxy Buds / KZ
@@ -63,30 +62,30 @@ object AcousticProfileAnalyzer {
             name.contains("pods") || name.contains("kz") || name.contains("xiaomi") ||
             name.contains("redmi") || name.contains("huawei") -> {
                 AcousticCurve(
-                    profileTitle = "Clean Sub-Bass & Vocal Crystal",
+                    profileTitle = "Velvet Sub-Bass & Warm Vocal",
                     category = "Audífonos In-Ear / TWS",
-                    bandGainsDb = floatArrayOf(3.8f, 2.6f, -0.5f, -2.5f, 0.4f, 1.4f, 2.4f, 2.8f, 2.2f, 2.0f),
-                    bassBoostIntensity = 0.75f,
-                    clarityPresence = 0.85f
+                    bandGainsDb = floatArrayOf(4.8f, 4.2f, 2.0f, -1.0f, 0.4f, 0.8f, 1.2f, 1.8f, 2.2f, 2.4f),
+                    bassBoostIntensity = 0.80f,
+                    clarityPresence = 0.82f
                 )
             }
             // DAC USB o Cableado genérico
             connectionType == "WIRED" -> {
                 AcousticCurve(
-                    profileTitle = "Lossless Direct DAC Drive",
+                    profileTitle = "Analog Warmth & Direct DAC",
                     category = "Salida Cableada / USB-DAC",
-                    bandGainsDb = floatArrayOf(2.8f, 2.0f, 0.5f, -1.0f, 0.0f, 1.0f, 1.8f, 2.4f, 2.8f, 3.0f),
-                    bassBoostIntensity = 0.65f,
-                    clarityPresence = 0.88f
+                    bandGainsDb = floatArrayOf(4.0f, 3.4f, 1.6f, -0.6f, 0.3f, 0.7f, 1.2f, 1.8f, 2.4f, 2.8f),
+                    bassBoostIntensity = 0.70f,
+                    clarityPresence = 0.85f
                 )
             }
             else -> {
                 AcousticCurve(
-                    profileTitle = "MikeSonic Signature HD",
+                    profileTitle = "MikeSonic Velvet HD",
                     category = "Dispositivo Inalámbrico",
-                    bandGainsDb = floatArrayOf(3.2f, 2.2f, 0.4f, -1.4f, 0.4f, 1.2f, 2.0f, 2.6f, 2.8f, 2.5f),
-                    bassBoostIntensity = 0.70f,
-                    clarityPresence = 0.82f
+                    bandGainsDb = floatArrayOf(4.4f, 3.8f, 1.8f, -0.8f, 0.4f, 0.8f, 1.2f, 1.8f, 2.2f, 2.5f),
+                    bassBoostIntensity = 0.75f,
+                    clarityPresence = 0.80f
                 )
             }
         }
