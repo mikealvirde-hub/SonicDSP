@@ -115,9 +115,10 @@ class AudioDspService : Service() {
                 val baseGain = curve.bandGainsDb[i]
                 val adjustedGain = when {
                     i <= 1 -> baseGain * bassMultiplier
+                    i == 2 -> baseGain * (1.0f + (bassMultiplier - 1.0f) * 0.75f)
                     i >= 6 -> baseGain * clarityMultiplier
                     else -> baseGain
-                }.coerceIn(-8f, 8f)
+                }.coerceIn(-6f, 9.5f)
 
                 finalGains[i] = adjustedGain
                 if (adjustedGain > maxPositiveGain) {
@@ -125,7 +126,8 @@ class AudioDspService : Service() {
                 }
             }
 
-            val preAmpCompensation = -max(0f, maxPositiveGain * 0.65f)
+            // Atenuación suave para mantener pegada cálida sin comprimir ni distorsionar
+            val preAmpCompensation = -max(0f, maxPositiveGain * 0.35f)
 
             for (ch in 0..1) {
                 val channel = dp.getChannelByChannelIndex(ch)
@@ -138,7 +140,7 @@ class AudioDspService : Service() {
                 }
 
                 val limiter = DynamicsProcessing.Limiter(
-                    true, true, 0, 2.0f, 80.0f, 3.0f, -0.3f, 0.0f
+                    true, true, 0, 2.0f, 80.0f, 3.0f, -0.2f, 0.0f
                 )
                 dp.setLimiterByChannelIndex(ch, limiter)
             }
