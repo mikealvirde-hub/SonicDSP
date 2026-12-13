@@ -11,8 +11,8 @@ android {
         applicationId = "com.mikesonic.dsp"
         minSdk = 33
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0-BearAudio"
+        versionCode = 2
+        versionName = "1.1-BearAudio"
     }
 
     buildFeatures {

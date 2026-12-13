@@ -36,6 +36,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -55,7 +56,9 @@ class MainActivity : ComponentActivity() {
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { }
+    ) {
+        AudioDspService.refreshBluetoothCodec()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,7 +95,7 @@ class MainActivity : ComponentActivity() {
             it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
             it.type == AudioDeviceInfo.TYPE_USB_HEADSET
         }
-        if (external != null && !AudioDspService.isRunning.value) {
+        if (external != null) {
             val intent = Intent(this, AudioDspService::class.java).apply {
                 putExtra("DEVICE_NAME", external.productName.toString())
                 putExtra("DEVICE_TYPE", if (external.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) "BLUETOOTH" else "WIRED")
@@ -109,9 +112,23 @@ fun MikeSonicScreen(onRequestShizuku: () -> Unit) {
     val curve by AudioDspService.activeCurve.collectAsState()
     val codecStatus by AudioDspService.codecStatus.collectAsState()
 
-    var bassBoost by remember { mutableFloatStateOf(1.1f) }
-    var clarityBoost by remember { mutableFloatStateOf(1.1f) }
+    var bassBoost by remember { mutableFloatStateOf(1.0f) }
+    var clarityBoost by remember { mutableFloatStateOf(1.0f) }
     var shizukuGranted by remember { mutableStateOf(ShizukuCodecManager.isShizukuReady()) }
+
+    DisposableEffect(Unit) {
+        val listener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+            val granted = grantResult == PackageManager.PERMISSION_GRANTED
+            shizukuGranted = granted
+            if (granted) {
+                AudioDspService.refreshBluetoothCodec()
+            }
+        }
+        Shizuku.addRequestPermissionResultListener(listener)
+        onDispose {
+            Shizuku.removeRequestPermissionResultListener(listener)
+        }
+    }
 
     val bgDark = Color(0xFF0B0E14)
     val cardDark = Color(0xFF141923)
@@ -259,7 +276,7 @@ fun MikeSonicScreen(onRequestShizuku: () -> Unit) {
                             bassBoost = it
                             AudioDspService.updateRealtimeTuning(bassBoost, clarityBoost)
                         },
-                        valueRange = 0.5f..1.8f,
+                        valueRange = 0.5f..1.6f,
                         colors = SliderDefaults.colors(thumbColor = accentCyan, activeTrackColor = accentCyan)
                     )
 
@@ -270,7 +287,7 @@ fun MikeSonicScreen(onRequestShizuku: () -> Unit) {
                             clarityBoost = it
                             AudioDspService.updateRealtimeTuning(bassBoost, clarityBoost)
                         },
-                        valueRange = 0.5f..1.8f,
+                        valueRange = 0.5f..1.6f,
                         colors = SliderDefaults.colors(thumbColor = accentPurple, activeTrackColor = accentPurple)
                     )
                 }

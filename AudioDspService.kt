@@ -9,6 +9,7 @@ import android.media.audiofx.DynamicsProcessing
 import android.os.IBinder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.max
 
 class AudioDspService : Service() {
 
@@ -27,14 +28,21 @@ class AudioDspService : Service() {
         )
         val codecStatus = _codecStatus.asStateFlow()
 
-        var bassMultiplier = 1.1f
-        var clarityMultiplier = 1.1f
+        var bassMultiplier = 1.0f
+        var clarityMultiplier = 1.0f
         private var instance: AudioDspService? = null
 
         fun updateRealtimeTuning(bass: Float, clarity: Float) {
             bassMultiplier = bass
             clarityMultiplier = clarity
             instance?.applyDspParameters()
+        }
+
+        fun refreshBluetoothCodec() {
+            val svc = instance ?: return
+            ShizukuCodecManager.optimizeBluetoothCodec(svc) { status ->
+                _codecStatus.value = status
+            }
         }
     }
 
@@ -78,11 +86,12 @@ class AudioDspService : Service() {
     private fun initHardwareDsp() {
         try {
             dynamicsProcessing?.release()
+            // Etapa única Post-EQ de 10 bandas + Limitador limpio (sin Pre-EQ duplicado ni MBC sin calibrar)
             val config = DynamicsProcessing.Config.Builder(
                 DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                 2,
-                true, 10,
-                true, 3,
+                false, 0,
+                false, 0,
                 true, 10,
                 true
             ).build()
@@ -100,22 +109,36 @@ class AudioDspService : Service() {
         val curve = _activeCurve.value ?: return
 
         try {
-            for (ch in 0..1) {
-                for (i in frequencies.indices) {
-                    val baseGain = curve.bandGainsDb[i]
-                    val adjustedGain = when {
-                        i <= 2 -> baseGain * bassMultiplier
-                        i >= 6 -> baseGain * clarityMultiplier
-                        else -> baseGain
-                    }.coerceIn(-12f, 15f)
+            var maxPositiveGain = 0f
+            val finalGains = FloatArray(frequencies.size)
 
-                    val band = DynamicsProcessing.EqBand(true, frequencies[i], adjustedGain)
-                    dp.setPreEqBandByChannelIndex(ch, i, band)
+            for (i in frequencies.indices) {
+                val baseGain = curve.bandGainsDb[i]
+                val adjustedGain = when {
+                    i <= 1 -> baseGain * bassMultiplier
+                    i >= 6 -> baseGain * clarityMultiplier
+                    else -> baseGain
+                }.coerceIn(-8f, 8f)
+
+                finalGains[i] = adjustedGain
+                if (adjustedGain > maxPositiveGain) {
+                    maxPositiveGain = adjustedGain
+                }
+            }
+
+            // Headroom negativo automático para evitar saturación y bombeo en el limitador
+            val preAmpCompensation = -max(0f, maxPositiveGain * 0.65f)
+
+            for (ch in 0..1) {
+                dp.setInputGainbyChannelIndex(ch, preAmpCompensation)
+
+                for (i in frequencies.indices) {
+                    val band = DynamicsProcessing.EqBand(true, frequencies[i], finalGains[i])
                     dp.setPostEqBandByChannelIndex(ch, i, band)
                 }
 
                 val limiter = DynamicsProcessing.Limiter(
-                    true, true, 0, 1.0f, 60.0f, 4.0f, -0.5f, 0.0f
+                    true, true, 0, 2.0f, 80.0f, 3.0f, -0.3f, 0.0f
                 )
                 dp.setLimiterByChannelIndex(ch, limiter)
             }

@@ -32,7 +32,7 @@ object ShizukuCodecManager {
         val adapter: BluetoothAdapter? = btManager?.adapter
 
         if (adapter == null || !adapter.isEnabled) {
-            onResult(CodecStatus("PCM Direct (Cable/DAC)", "48 / 96 kHz", "24-bit", isShizukuReady()))
+            onResult(CodecStatus("PCM Direct (Cable/DAC)", "48.0 kHz", "24-bit", isShizukuReady()))
             return
         }
 
@@ -69,25 +69,29 @@ object ShizukuCodecManager {
                             }
 
                             if (bestConfig != null && isShizukuReady()) {
-                                val newConfig = BluetoothCodecConfig.Builder()
-                                    .setCodecType(bestConfig.codecType)
-                                    .setCodecPriority(BluetoothCodecConfig.CODEC_PRIORITY_HIGHEST)
-                                    .setSampleRate(bestConfig.sampleRate)
-                                    .setBitsPerSample(bestConfig.bitsPerSample)
-                                    .setChannelMode(BluetoothCodecConfig.CHANNEL_MODE_STEREO)
-                                    .setCodecSpecific1(1000L)
-                                    .build()
+                                try {
+                                    val newConfig = BluetoothCodecConfig.Builder()
+                                        .setCodecType(bestConfig.codecType)
+                                        .setCodecPriority(BluetoothCodecConfig.CODEC_PRIORITY_HIGHEST)
+                                        .setSampleRate(bestConfig.sampleRate)
+                                        .setBitsPerSample(bestConfig.bitsPerSample)
+                                        .setChannelMode(BluetoothCodecConfig.CHANNEL_MODE_STEREO)
+                                        .setCodecSpecific1(if (bestConfig.codecType == 4) 1000L else 0L)
+                                        .build()
 
-                                val setPrefMethod = BluetoothA2dp::class.java.getMethod(
-                                    "setCodecConfigPreference",
-                                    BluetoothDevice::class.java,
-                                    BluetoothCodecConfig::class.java
-                                )
-                                setPrefMethod.invoke(a2dp, targetDevice, newConfig)
+                                    val setPrefMethod = BluetoothA2dp::class.java.getMethod(
+                                        "setCodecConfigPreference",
+                                        BluetoothDevice::class.java,
+                                        BluetoothCodecConfig::class.java
+                                    )
+                                    setPrefMethod.invoke(a2dp, targetDevice, newConfig)
+                                } catch (_: Exception) {
+                                }
                             }
 
-                            val getCodecConfigMethod = codecStatusObj.javaClass.getMethod("getCodecConfig")
-                            val currentConfig = getCodecConfigMethod.invoke(codecStatusObj) as? BluetoothCodecConfig
+                            val updatedStatusObj = getCodecStatusMethod.invoke(a2dp, targetDevice) ?: codecStatusObj
+                            val getCodecConfigMethod = updatedStatusObj.javaClass.getMethod("getCodecConfig")
+                            val currentConfig = getCodecConfigMethod.invoke(updatedStatusObj) as? BluetoothCodecConfig
 
                             val codecLabel = when (currentConfig?.codecType) {
                                 4 -> "LDAC Hi-Res (990kbps)"
@@ -95,31 +99,33 @@ object ShizukuCodecManager {
                                 2 -> "Qualcomm aptX"
                                 1 -> "AAC HD"
                                 0 -> "SBC Bitpool Max"
-                                else -> "LHDC / Audio LE"
+                                else -> "Bluetooth A2DP HD"
                             }
 
                             val srLabel = when (currentConfig?.sampleRate) {
                                 BluetoothCodecConfig.SAMPLE_RATE_96000 -> "96.0 kHz"
                                 BluetoothCodecConfig.SAMPLE_RATE_88200 -> "88.2 kHz"
                                 BluetoothCodecConfig.SAMPLE_RATE_48000 -> "48.0 kHz"
-                                else -> "44.1 kHz"
+                                BluetoothCodecConfig.SAMPLE_RATE_44100 -> "44.1 kHz"
+                                else -> "48.0 kHz"
                             }
 
                             val bitsLabel = when (currentConfig?.bitsPerSample) {
                                 BluetoothCodecConfig.BITS_PER_SAMPLE_32 -> "32-bit"
                                 BluetoothCodecConfig.BITS_PER_SAMPLE_24 -> "24-bit"
+                                BluetoothCodecConfig.BITS_PER_SAMPLE_16 -> "16-bit"
                                 else -> "16-bit"
                             }
 
                             onResult(CodecStatus(codecLabel, srLabel, bitsLabel, isShizukuReady()))
                         } else {
-                            onResult(CodecStatus("A2DP HD Stream", "48.0 kHz", "24-bit", isShizukuReady()))
+                            onResult(CodecStatus("Bluetooth A2DP", "44.1 / 48 kHz", "16-bit", isShizukuReady()))
                         }
                     } else {
-                        onResult(CodecStatus("PCM Direct (Cable/DAC)", "48 / 96 kHz", "24-bit", isShizukuReady()))
+                        onResult(CodecStatus("PCM Direct (Cable/DAC)", "48.0 kHz", "24-bit", isShizukuReady()))
                     }
                 } catch (e: Exception) {
-                    onResult(CodecStatus("Auto-Codec Activo", "48.0 kHz", "24-bit", isShizukuReady()))
+                    onResult(CodecStatus("Bluetooth A2DP", "48.0 kHz", "16-bit", isShizukuReady()))
                 } finally {
                     adapter.closeProfileProxy(BluetoothProfile.A2DP, a2dp)
                 }
